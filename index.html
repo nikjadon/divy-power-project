@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Project Mridā - Waste Management Quiz</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <style>
+        :root { --primary: #2e7d32; --secondary: #81c784; --error: #d32f2f; --white: #ffffff; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f1f8e9; margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        .card { background: var(--white); padding: 30px; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 90%; max-width: 500px; text-align: center; }
+        .hidden { display: none; }
+        h1 { color: var(--primary); margin-bottom: 5px; }
+        p.brand { font-weight: bold; color: #555; margin-bottom: 20px; }
+        input { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; }
+        button { background: var(--primary); color: white; border: none; padding: 12px 25px; border-radius: 8px; cursor: pointer; font-size: 16px; width: 100%; margin-top: 10px; }
+        button:hover { background: #1b5e20; }
+        .option-btn { background: #eee; color: black; margin: 8px 0; border: 2px solid transparent; transition: 0.3s; width: 100%; font-size: 18px; padding: 10px; cursor: pointer; }
+        .correct { background: #c8e6c9 !important; border-color: var(--primary) !important; }
+        .wrong { background: #ffcdd2 !important; border-color: var(--error) !important; }
+        #explanation-popup { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; padding: 20px; border-radius: 10px; box-shadow: 0 0 20px rgba(0,0,0,0.3); width: 80%; max-width: 400px; z-index: 100; }
+        .overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 99; }
+    </style>
+</head>
+<body>
+
+    <div id="registration-page" class="card">
+        <h1>Project Mridā</h1>
+        <p class="brand">by Divy Power Private Limited</p>
+        <input type="text" id="user-name" placeholder="Name" required>
+        <input type="tel" id="user-mobile" placeholder="Mobile Number" required>
+        <input type="email" id="user-email" placeholder="Email Address" required>
+        <button onclick="sendOTP()">Get OTP</button>
+    </div>
+
+    <div id="otp-page" class="card hidden">
+        <h2>OTP Verify Karein</h2>
+        <p>Humne screen par ek OTP bheja hai use enter karein.</p>
+        <input type="text" id="otp-input" placeholder="Yahan OTP bhariye">
+        <button onclick="verifyOTP()">Start Game</button>
+    </div>
+
+    <div id="quiz-page" class="card hidden">
+        <p id="question-count" style="color: var(--primary); font-weight: bold;"></p>
+        <h3 id="question-text"></h3>
+        <div id="options-container"></div>
+    </div>
+
+    <div id="result-page" class="card hidden">
+        <h1>Badhaai Ho! 🎉</h1>
+        <p id="final-score" style="font-size: 24px; font-weight: bold; color: var(--primary);"></p>
+        <p>Aapne environment ko bachane ki taraf ek kadam badhaya hai.</p>
+        <div style="background: #e8f5e9; padding: 15px; border-radius: 8px; margin: 20px 0;">
+            <p>Aur bhi exciting prizes jeetne ke liye yahan login karein:</p>
+            <a href="https://Customer.divypower.in/login" target="_blank" style="color: var(--primary); font-weight: bold; text-decoration: none;">Customer.divypower.in/login</a>
+        </div>
+    </div>
+
+    <div id="overlay" class="overlay hidden"></div>
+    <div id="explanation-popup" class="hidden">
+        <h3 id="pop-title"></h3>
+        <p id="pop-text"></p>
+        <button onclick="nextQuestion()">Agla Sawal</button>
+    </div>
+
+    <script>
+        // Updated Script URL for Google Sheets
+        const scriptURL = 'https://script.google.com/macros/s/AKfycbz89zvdlqRB3qkat6T2W37d_IQj-9J364SnYf-j3E1w1IBxFokFmv7RiILNg2i5Of4/exec';
+        const FIXED_OTP = "9546";
+        
+        let currentQuestion = 0;
+        let score = 0;
+        let userData = {};
+
+        const questions = [
+            { q: "Wet aur dry waste ko mix karke bhi compost ban sakta hai", a: "Myth", e: "Wet aur dry mix hone se compost process kharab ho jaata hai. Alag-alag rakhna zaroori hai." },
+            { q: "Ghar ka kitchen waste compost ban sakta hai", a: "Fact", e: "Sabzi ke chilke aur food waste easily compost ban jaate hain." },
+            { q: "Plastic ko jala dena safe hota hai", a: "Myth", e: "Plastic jalane se harmful gases nikalti hain jo health ke liye dangerous hain." },
+            { q: "Compost se plants healthy grow karte hain", a: "Fact", e: "Compost natural fertilizer hai jo mitti ko strong banata hai." },
+            { q: "Composting se badboo aati hai", a: "Myth", e: "Sahi tareeke se composting karne par badboo nahi aati, balki earthy smell aati hai." },
+            { q: "Dry leaves compost banane mein help karte hain", a: "Fact", e: "Dry leaves compost ko balance karte hain aur smell control karte hain." },
+            { q: "Glass aur metal waste compost mein daal sakte hain", a: "Myth", e: "Ye materials compost nahi bante, inhe recycle karna chahiye." },
+            { q: "Har ghar waste segregation kar sakta hai", a: "Fact", e: "Bas 2 bins se shuru karo — wet aur dry alag karna easy hai." },
+            { q: "Composting sirf gaon mein possible hai", a: "Myth", e: "City mein bhi chhote bins ya drums se composting ho sakti hai." },
+            { q: "Aapka waste aapke park ko green bana sakta hai", a: "Fact", e: "Aapka kitchen waste compost ban kar park ke plants ko grow karta hai." }
+        ];
+
+        function sendOTP() {
+            userData.name = document.getElementById('user-name').value;
+            userData.mobile = document.getElementById('user-mobile').value;
+            userData.email = document.getElementById('user-email').value;
+
+            if(!userData.name || !userData.mobile || !userData.email) {
+                return alert("Kripya saari details bhariye!");
+            }
+
+            // One-time login check per number
+            if(localStorage.getItem('played_' + userData.mobile)) {
+                return alert("Is mobile number se game pehle hi khela ja chuka hai!");
+            }
+            
+            document.getElementById('registration-page').classList.add('hidden');
+            document.getElementById('otp-page').classList.remove('hidden');
+            
+            // Pop-up OTP message
+            alert("Your OTP is 9546");
+        }
+
+        function verifyOTP() {
+            const inputOtp = document.getElementById('otp-input').value;
+            if(inputOtp === FIXED_OTP) {
+                document.getElementById('otp-page').classList.add('hidden');
+                document.getElementById('quiz-page').classList.remove('hidden');
+                loadQuestion();
+            } else {
+                alert("Galat OTP! Kripya sahi OTP bhariye.");
+            }
+        }
+
+        function loadQuestion() {
+            const q = questions[currentQuestion];
+            document.getElementById('question-count').innerText = `Question ${currentQuestion + 1} of 10`;
+            document.getElementById('question-text').innerText = q.q;
+            const container = document.getElementById('options-container');
+            container.innerHTML = '';
+            
+            ['Fact', 'Myth'].forEach(option => {
+                const btn = document.createElement('button');
+                btn.innerText = option;
+                btn.className = 'option-btn';
+                btn.onclick = () => checkAnswer(option, btn);
+                container.appendChild(btn);
+            });
+        }
+
+        function checkAnswer(choice, btn) {
+            const correct = questions[currentQuestion].a;
+            const popup = document.getElementById('explanation-popup');
+            const overlay = document.getElementById('overlay');
+            
+            const allButtons = document.querySelectorAll('.option-btn');
+            allButtons.forEach(b => b.disabled = true);
+
+            if(choice === correct) {
+                btn.classList.add('correct');
+                score++;
+                document.getElementById('pop-title').innerText = "Sahi Jawab! ✅";
+                document.getElementById('pop-title').style.color = "green";
+            } else {
+                btn.classList.add('wrong');
+                document.getElementById('pop-title').innerText = "Galat Jawab! ❌";
+                document.getElementById('pop-title').style.color = "red";
+            }
+            
+            document.getElementById('pop-text').innerText = questions[currentQuestion].e;
+            popup.classList.remove('hidden');
+            overlay.classList.remove('hidden');
+        }
+
+        function nextQuestion() {
+            document.getElementById('explanation-popup').classList.add('hidden');
+            document.getElementById('overlay').classList.add('hidden');
+            currentQuestion++;
+            
+            if(currentQuestion < questions.length) {
+                loadQuestion();
+            } else {
+                showResult();
+            }
+        }
+
+        function showResult() {
+            document.getElementById('quiz-page').classList.add('hidden');
+            document.getElementById('result-page').classList.remove('hidden');
+            document.getElementById('final-score').innerText = `Score: ${score}/10`;
+            
+            // Local lock for one-time play
+            localStorage.setItem('played_' + userData.mobile, 'true');
+
+            // Trigger Confetti
+            confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+
+            // Silent data submission to Google Sheet
+            fetch(scriptURL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: userData.name,
+                    mobile: userData.mobile,
+                    email: userData.email,
+                    score: score
+                })
+            });
+        }
+    </script>
+</body>
+</html>
